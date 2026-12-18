@@ -1,0 +1,8 @@
+.env
+node_modules/
+web/node_modules/
+web/data/
+*.sqlite*
+n8n_data/
+qdrant_data/
+postgres_data/

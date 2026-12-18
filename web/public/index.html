@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SummitGear SupportTriage Agent — RAG + Human Handoff Console</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">SG</div>
+      <div>
+        <h1>SummitGear SupportTriage Agent</h1>
+        <p class="brand-sub">Docker • n8n • Qdrant Vector DB • Gemini 2.5 Flash • Discord Escalation</p>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="status-pills" id="statusPills">
+        <span class="pill pill-muted" id="pillN8n"><span class="dot"></span>n8n: checking...</span>
+        <span class="pill pill-muted" id="pillQdrant"><span class="dot"></span>Qdrant KB: checking...</span>
+        <span class="pill pill-muted" id="pillDb"><span class="dot"></span>DB: checking...</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-secondary" id="btnDocs" type="button">KB Docs</button>
+        <button class="btn btn-primary" id="btnSyncKb" type="button">Sync KB</button>
+        <a class="btn btn-secondary" href="/api/logs.csv" download="summitgear-reliability-log.csv">Export CSV</a>
+        <a class="btn btn-ghost" href="http://localhost:5678" target="_blank" rel="noopener">n8n UI ↗</a>
+        <a class="btn btn-ghost" href="http://localhost:6333/dashboard" target="_blank" rel="noopener">Qdrant ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+
+  <main class="workspace">
+    <!-- Left Column: Live Support Chat -->
+    <section class="panel chat-panel" aria-label="Customer Support Chat">
+      <div class="panel-header">
+        <div>
+          <h2>Customer Support Chat</h2>
+          <p class="panel-sub">Grounded answers strictly from SummitGear policy docs — low-confidence or out-of-scope queries escalate automatically.</p>
+        </div>
+        <div class="session-controls">
+          <span class="session-badge" id="sessionLabel">Session: ...</span>
+          <button class="btn btn-ghost btn-sm" id="btnNewSession" type="button">New Session</button>
+        </div>
+      </div>
+
+      <div class="quick-prompts">
+        <span class="quick-label">Loom Demo Prompts:</span>
+        <button class="chip" type="button" data-prompt="How long does shipping take?">Shipping time?</button>
+        <button class="chip" type="button" data-prompt="Can I return a used sleeping bag?">Used sleeping bag return?</button>
+        <button class="chip" type="button" data-prompt="Do you ship to Pakistan?">Ship to Pakistan? (Guardrail)</button>
+        <button class="chip" type="button" data-prompt="My tent arrived torn, what do I do?">Torn tent (Damage claim)</button>
+        <button class="chip" type="button" data-prompt="What is the exact packed weight of the SummitPro 4-Season Tent?">Hallucination trap (Unknown spec)</button>
+      </div>
+
+      <div class="chat-thread" id="chatThread">
+        <div class="msg msg-agent">
+          <div class="msg-meta">
+            <span class="badge badge-info">SummitGear AI Triage</span>
+            <span>Ready</span>
+          </div>
+          <div class="msg-body">Hi! I'm SummitGear's first-line support agent. Ask me anything about shipping, returns, warranties, or order tracking — or test an edge case to see the human handoff guardrail in action.</div>
+        </div>
+      </div>
+
+      <form class="chat-form" id="chatForm">
+        <input
+          type="email"
+          id="customerEmail"
+          class="input email-input"
+          placeholder="Customer email (optional)"
+          value="alex.hiker@example.com"
+          aria-label="Customer email"
+        />
+        <div class="input-row">
+          <input
+            type="text"
+            id="chatInput"
+            class="input message-input"
+            placeholder="Ask a customer support question..."
+            autocomplete="off"
+            required
+          />
+          <button class="btn btn-primary" id="btnSend" type="submit">Send</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Right Column: Live Reliability Dashboard -->
+    <section class="panel dashboard-panel" aria-label="Reliability Receipt Dashboard">
+      <div class="panel-header">
+        <div>
+          <h2>Reliability Receipt Log</h2>
+          <p class="panel-sub">Real-time audit trail of auto-resolved queries vs. human escalations.</p>
+        </div>
+        <div class="panel-actions">
+          <button class="btn btn-ghost btn-sm" id="btnRefreshLogs" type="button">Refresh</button>
+          <button class="btn btn-danger-ghost btn-sm" id="btnClearLogs" type="button">Clear Log</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Total Handled</span>
+          <strong class="kpi-value" id="kpiTotal">0</strong>
+          <span class="kpi-foot" id="kpiStorage">Storage: --</span>
+        </div>
+        <div class="kpi-card kpi-emerald">
+          <span class="kpi-label">Auto-Resolved</span>
+          <strong class="kpi-value" id="kpiAnswered">0</strong>
+          <span class="kpi-foot" id="kpiDeflection">0% deflection</span>
+        </div>
+        <div class="kpi-card kpi-amber">
+          <span class="kpi-label">Escalated to Human</span>
+          <strong class="kpi-value" id="kpiEscalated">0</strong>
+          <span class="kpi-foot" id="kpiDiscord">0 Discord alerts</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Avg Confidence / Speed</span>
+          <strong class="kpi-value" id="kpiConfidence">0%</strong>
+          <span class="kpi-foot" id="kpiLatency">0 ms avg</span>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="filter-pills" role="group" aria-label="Filter logs">
+          <button class="filter-pill active" type="button" data-filter="all">All</button>
+          <button class="filter-pill" type="button" data-filter="answered">Answered</button>
+          <button class="filter-pill" type="button" data-filter="escalated">Escalated</button>
+        </div>
+        <span class="filter-hint">Click any row to inspect receipt details</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Status</th>
+              <th>Question</th>
+              <th>Sources</th>
+              <th>Conf.</th>
+              <th>Ticket</th>
+            </tr>
+          </thead>
+          <tbody id="logsTbody">
+            <tr>
+              <td colspan="6" class="empty-cell">No interactions logged yet. Send a test prompt on the left!</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="detail-drawer hidden" id="detailDrawer">
+        <div class="detail-header">
+          <strong id="detailTitle">Interaction Receipt</strong>
+          <button class="btn btn-ghost btn-sm" id="btnCloseDetail" type="button">Close</button>
+        </div>
+        <div class="detail-grid" id="detailContent"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Knowledge Base Docs Modal -->
+  <div class="modal-backdrop hidden" id="docsModal" role="dialog" aria-modal="true" aria-labelledby="docsModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 id="docsModalTitle">SummitGear Knowledge Base (Source of Truth)</h3>
+          <p class="panel-sub">Markdown files indexed into Qdrant collection <code>summitgear_kb</code>.</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btnCloseDocs" type="button">Close</button>
+      </div>
+      <div class="modal-body" id="docsBody">Loading docs...</div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,394 @@
+{
+  "name": "SummitGear — Workflow A: Knowledge Ingestion",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1000001-0000-4000-8000-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        180,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ingest",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1000001-0000-4000-8000-000000000002",
+      "name": "Ingest Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        180,
+        420
+      ],
+      "webhookId": "b1000001-0000-4000-8000-111111111101"
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ ($env.QDRANT_URL || 'http://qdrant:6333') + '/collections/summitgear_kb' }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a1000001-0000-4000-8000-000000000003",
+      "name": "Reset Qdrant Collection",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        320
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ ($env.QDRANT_URL || 'http://qdrant:6333') + '/collections/summitgear_kb' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ vectors: { size: 3072, distance: 'Cosine' } }) }}",
+        "options": {}
+      },
+      "id": "a1000001-0000-4000-8000-000000000004",
+      "name": "Create Qdrant Collection",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/files/knowledge/*.md",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "id": "a1000001-0000-4000-8000-000000000005",
+      "name": "Read Knowledge Docs",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "fileContent",
+        "options": {
+          "encoding": "utf8",
+          "keepSource": true
+        }
+      },
+      "id": "a1000001-0000-4000-8000-000000000006",
+      "name": "Extract Markdown Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const extractedItems = $input.all();\nlet readItems = [];\ntry {\n  readItems = $('Read Knowledge Docs').all();\n} catch (e) {\n  readItems = [];\n}\n\nconst MAX_CHARS = 500;\nconst OVERLAP_CHARS = 60;\nconst out = [];\n\nfunction splitMarkdownWithOverlap(rawText, maxChars, overlapChars) {\n  const normalized = String(rawText || '').replace(/\\r\\n/g, '\\n').trim();\n  if (!normalized) return [];\n  if (normalized.length <= maxChars) return [normalized];\n\n  const lines = normalized.split('\\n');\n  const headingLine = lines[0].startsWith('#') ? lines[0].trim() : '';\n  const blocks = normalized.split(/\\n\\s*\\n/).map((b) => b.trim()).filter(Boolean);\n\n  const units = [];\n  for (const block of blocks) {\n    if (block.length <= maxChars) {\n      units.push(block);\n    } else {\n      const blockLines = block.split('\\n').map((l) => l.trim()).filter(Boolean);\n      for (const line of blockLines) {\n        if (line.length <= maxChars) {\n          units.push(line);\n        } else {\n          let start = 0;\n          while (start < line.length) {\n            const end = Math.min(start + maxChars, line.length);\n            units.push(line.slice(start, end));\n            if (end >= line.length) break;\n            start = Math.max(start + 1, end - overlapChars);\n          }\n        }\n      }\n    }\n  }\n\n  const chunks = [];\n  let current = '';\n  for (const unit of units) {\n    const candidate = current ? current + '\\n' + unit : unit;\n    if (candidate.length <= maxChars) {\n      current = candidate;\n    } else {\n      if (current) chunks.push(current);\n      const tail = current && overlapChars > 0 ? current.slice(-overlapChars).trimStart() : '';\n      current = tail && (tail.length + 1 + unit.length <= maxChars) ? tail + '\\n' + unit : unit;\n    }\n  }\n  if (current) chunks.push(current);\n\n  return chunks.map((chunk) => {\n    if (headingLine && !chunk.startsWith('#')) {\n      return headingLine + '\\n' + chunk;\n    }\n    return chunk;\n  });\n}\n\nfor (let idx = 0; idx < extractedItems.length; idx++) {\n  const item = extractedItems[idx];\n  const rawName =\n    item.json?.fileName ||\n    item.json?.filePath ||\n    item.binary?.data?.fileName ||\n    readItems[idx]?.binary?.data?.fileName ||\n    readItems[idx]?.json?.fileName ||\n    readItems[idx]?.json?.filePath ||\n    `doc_${idx + 1}.md`;\n  const source = String(rawName).split(/[\\\\/]/).pop() || `doc_${idx + 1}.md`;\n  const content = String(item.json?.fileContent ?? item.json?.data ?? '').trim();\n  const chunks = splitMarkdownWithOverlap(content, MAX_CHARS, OVERLAP_CHARS);\n\n  for (let cIdx = 0; cIdx < chunks.length; cIdx++) {\n    out.push({\n      json: {\n        source,\n        chunk_index: cIdx,\n        total_chunks: chunks.length,\n        text: chunks[cIdx]\n      }\n    });\n  }\n}\n\nif (out.length === 0) {\n  throw new Error('No markdown documents found in /files/knowledge/*.md');\n}\n\nreturn out;"
+      },
+      "id": "a1000001-0000-4000-8000-000000000007",
+      "name": "Chunk Documents",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $env.GEMINI_EMBED_MODEL || 'gemini-embedding-001' }}:embedContent",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'models/' + ($env.GEMINI_EMBED_MODEL || 'gemini-embedding-001'), taskType: 'RETRIEVAL_DOCUMENT', title: $json.source, content: { parts: [{ text: $json.text }] } }) }}",
+        "options": {}
+      },
+      "id": "a1000001-0000-4000-8000-000000000008",
+      "name": "Embed Chunks (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const chunks = $('Chunk Documents').all();\nconst embeddings = $input.all();\nconst ingestedAt = new Date().toISOString();\n\nif (chunks.length !== embeddings.length) {\n  throw new Error(`Mismatch between chunks (${chunks.length}) and embeddings (${embeddings.length})`);\n}\n\nconst points = [];\nconst sourceSet = new Set();\n\nfor (let idx = 0; idx < chunks.length; idx++) {\n  const chunk = chunks[idx].json;\n  const emb = embeddings[idx].json;\n  const values = emb?.embedding?.values;\n\n  if (!Array.isArray(values) || values.length === 0) {\n    const errMsg = emb?.error?.message || 'Empty embedding vector from Gemini';\n    throw new Error(`Gemini embedding failed for ${chunk.source} chunk ${chunk.chunk_index}: ${errMsg}`);\n  }\n\n  sourceSet.add(chunk.source);\n  points.push({\n    id: idx + 1,\n    vector: values,\n    payload: {\n      source: chunk.source,\n      chunk_index: chunk.chunk_index,\n      total_chunks: chunk.total_chunks,\n      text: chunk.text,\n      ingested_at: ingestedAt\n    }\n  });\n}\n\nlet isWebhook = false;\ntry {\n  isWebhook = $('Ingest Webhook').all().length > 0;\n} catch (e) {\n  isWebhook = false;\n}\n\nreturn [\n  {\n    json: {\n      points,\n      total_chunks: points.length,\n      sources: Array.from(sourceSet),\n      is_webhook: isWebhook,\n      ingested_at: ingestedAt\n    }\n  }\n];"
+      },
+      "id": "a1000001-0000-4000-8000-000000000009",
+      "name": "Build Qdrant Points",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ ($env.QDRANT_URL || 'http://qdrant:6333') + '/collections/summitgear_kb/points?wait=true' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ points: $json.points }) }}",
+        "options": {}
+      },
+      "id": "a1000001-0000-4000-8000-000000000010",
+      "name": "Upsert Points to Qdrant",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const meta = $('Build Qdrant Points').first().json;\nconst qdrantResult = $input.first().json;\n\nreturn [\n  {\n    json: {\n      ok: true,\n      collection: 'summitgear_kb',\n      indexed_chunks: meta.total_chunks,\n      sources: meta.sources,\n      is_webhook: Boolean(meta.is_webhook),\n      ingested_at: meta.ingested_at,\n      qdrant_status: qdrantResult?.status || 'ok'\n    }\n  }\n];"
+      },
+      "id": "a1000001-0000-4000-8000-000000000011",
+      "name": "Format Ingestion Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1000001-0000-4000-8000-000000000001",
+              "leftValue": "={{ Boolean($json.is_webhook) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1000001-0000-4000-8000-000000000012",
+      "name": "Triggered via Webhook?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1000001-0000-4000-8000-000000000013",
+      "name": "Respond Ingest Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2660,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Reset Qdrant Collection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ingest Webhook": {
+      "main": [
+        [
+          {
+            "node": "Reset Qdrant Collection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset Qdrant Collection": {
+      "main": [
+        [
+          {
+            "node": "Create Qdrant Collection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Qdrant Collection": {
+      "main": [
+        [
+          {
+            "node": "Read Knowledge Docs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Knowledge Docs": {
+      "main": [
+        [
+          {
+            "node": "Extract Markdown Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Markdown Text": {
+      "main": [
+        [
+          {
+            "node": "Chunk Documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk Documents": {
+      "main": [
+        [
+          {
+            "node": "Embed Chunks (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed Chunks (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "Build Qdrant Points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Qdrant Points": {
+      "main": [
+        [
+          {
+            "node": "Upsert Points to Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Points to Qdrant": {
+      "main": [
+        [
+          {
+            "node": "Format Ingestion Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Ingestion Summary": {
+      "main": [
+        [
+          {
+            "node": "Triggered via Webhook?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triggered via Webhook?": {
+      "main": [
+        [
+          {
+            "node": "Respond Ingest Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "d1000001-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

@@ -1,0 +1,108 @@
+networks:
+  summitgear-net:
+    driver: bridge
+
+volumes:
+  n8n_data:
+  qdrant_data:
+  postgres_data:
+
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: summitgear-qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - summitgear-net
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: summitgear-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-summitgear}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-summitgear123}
+      - POSTGRES_DB=${POSTGRES_DB:-summitgear}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-summitgear} -d ${POSTGRES_DB:-summitgear}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - summitgear-net
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: summitgear-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678/
+      - N8N_WEBHOOK_URL=http://localhost:5678/
+      - N8N_RESTRICT_FILE_ACCESS_TO=/files/knowledge;/home/node/.n8n-files
+      - N8N_SECURE_COOKIE=false
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - GENERIC_TIMEZONE=UTC
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_CHAT_MODEL=${GEMINI_CHAT_MODEL:-gemini-2.5-flash}
+      - GEMINI_EMBED_MODEL=${GEMINI_EMBED_MODEL:-gemini-embedding-001}
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
+      - QDRANT_URL=http://qdrant:6333
+      - AUDIT_API_URL=http://web:3000/api/logs
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./knowledge:/files/knowledge:ro
+      - ./workflows:/files/workflows:ro
+    depends_on:
+      qdrant:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    networks:
+      - summitgear-net
+
+  web:
+    build:
+      context: ./web
+    container_name: summitgear-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DATABASE_URL=postgres://${POSTGRES_USER:-summitgear}:${POSTGRES_PASSWORD:-summitgear123}@postgres:5432/${POSTGRES_DB:-summitgear}
+      - N8N_URL=http://n8n:5678
+      - N8N_CHAT_WEBHOOK_URL=http://n8n:5678/webhook/chat
+      - N8N_INGEST_WEBHOOK_URL=http://n8n:5678/webhook/ingest
+      - QDRANT_URL=http://qdrant:6333
+      - KNOWLEDGE_DIR=/files/knowledge
+    volumes:
+      - ./knowledge:/files/knowledge:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      n8n:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - summitgear-net
