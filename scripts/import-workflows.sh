@@ -22,8 +22,15 @@ fi
 echo "[*] Importing workflows from /files/workflows into $CONTAINER_NAME..."
 docker exec -u node "$CONTAINER_NAME" n8n import:workflow --separate --input=/files/workflows
 
-echo "[*] Activating all imported workflows..."
-docker exec -u node "$CONTAINER_NAME" n8n update:workflow --all --active=true
+echo "[*] Publishing all imported workflows..."
+WF_IDS=$(docker exec -u node "$CONTAINER_NAME" n8n list:workflow | awk -F'|' 'NF>=2 {print $1}')
+for wf_id in $WF_IDS; do
+  if ! docker exec -u node "$CONTAINER_NAME" n8n publish:workflow --id="$wf_id" >/dev/null 2>&1; then
+    docker exec -u node "$CONTAINER_NAME" n8n update:workflow --id="$wf_id" --active=true >/dev/null 2>&1 || true
+  else
+    echo "    -> Published workflow $wf_id"
+  fi
+done
 
 echo "[*] Restarting $CONTAINER_NAME to register production webhooks..."
 docker restart "$CONTAINER_NAME" >/dev/null

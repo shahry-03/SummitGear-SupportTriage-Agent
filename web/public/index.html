@@ -3,86 +3,104 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SummitGear SupportTriage Agent — RAG + Human Handoff Console</title>
+  <title>SummitGear SupportTriage AI — RAG & Human Handoff Console</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-logo" aria-hidden="true">SG</div>
-      <div>
-        <h1>SummitGear SupportTriage Agent</h1>
-        <p class="brand-sub">Docker • n8n • Qdrant Vector DB • Gemini 2.5 Flash • Discord Escalation</p>
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M3 22L10.5 7.5L15.5 16L19 11.5L25 22H3Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/>
+          <path d="M8.4 11.6L10.5 13L12.6 11.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-title-row">
+          <h1>SummitGear</h1>
+          <span class="brand-tag">SupportTriage AI</span>
+        </div>
       </div>
     </div>
 
-    <div class="topbar-right">
-      <div class="status-pills" id="statusPills">
-        <span class="pill pill-muted" id="pillN8n"><span class="dot"></span>n8n: checking...</span>
-        <span class="pill pill-muted" id="pillQdrant"><span class="dot"></span>Qdrant KB: checking...</span>
-        <span class="pill pill-muted" id="pillDb"><span class="dot"></span>DB: checking...</span>
-      </div>
+    <div class="status-pills" id="statusPills">
+      <span class="pill pill-muted" id="pillN8n"><span class="dot"></span>n8n: checking</span>
+      <span class="pill pill-muted" id="pillQdrant"><span class="dot"></span>Qdrant KB: checking</span>
+      <span class="pill pill-muted" id="pillDb"><span class="dot"></span>DB: checking</span>
+    </div>
 
-      <div class="topbar-actions">
-        <button class="btn btn-secondary" id="btnDocs" type="button">KB Docs</button>
-        <button class="btn btn-primary" id="btnSyncKb" type="button">Sync KB</button>
-        <a class="btn btn-secondary" href="/api/logs.csv" download="summitgear-reliability-log.csv">Export CSV</a>
-        <a class="btn btn-ghost" href="http://localhost:5678" target="_blank" rel="noopener">n8n UI ↗</a>
-        <a class="btn btn-ghost" href="http://localhost:6333/dashboard" target="_blank" rel="noopener">Qdrant ↗</a>
-      </div>
+    <div class="topbar-actions">
+      <button class="btn btn-primary btn-sm" id="btnSyncKb" type="button">Sync KB</button>
+      <a class="btn btn-topbar-ghost btn-sm" href="/api/logs.csv" download="summitgear-reliability-log.csv">Export CSV</a>
+      <a class="btn btn-topbar-ghost btn-sm" href="http://localhost:5678" target="_blank" rel="noopener">n8n ↗</a>
+      <a class="btn btn-topbar-ghost btn-sm" href="http://localhost:6333/dashboard" target="_blank" rel="noopener">Qdrant ↗</a>
     </div>
   </header>
 
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 
   <main class="workspace">
-    <!-- Left Column: Live Support Chat -->
-    <section class="panel chat-panel" aria-label="Customer Support Chat">
+    <!-- Left Pane: Customer Support Chat Simulator -->
+    <section class="panel chat-panel" aria-label="Customer Support Chat Simulator">
       <div class="panel-header">
         <div>
-          <h2>Customer Support Chat</h2>
-          <p class="panel-sub">Grounded answers strictly from SummitGear policy docs — low-confidence or out-of-scope queries escalate automatically.</p>
+          <h2>Customer Support Simulator</h2>
+          <p class="panel-sub">Grounded answers from company docs — low confidence or out-of-scope triggers human handoff.</p>
         </div>
         <div class="session-controls">
-          <span class="session-badge" id="sessionLabel">Session: ...</span>
-          <button class="btn btn-ghost btn-sm" id="btnNewSession" type="button">New Session</button>
+          <input
+            type="email"
+            id="customerEmail"
+            class="input email-pill"
+            placeholder="customer@email.com"
+            value="alex.hiker@example.com"
+            aria-label="Customer email"
+          />
+          <span class="session-badge" id="sessionLabel">sg-...</span>
+          <button class="btn btn-ghost btn-sm" id="btnNewSession" type="button">New Chat</button>
         </div>
       </div>
 
-      <div class="quick-prompts">
-        <span class="quick-label">Loom Demo Prompts:</span>
-        <button class="chip" type="button" data-prompt="How long does shipping take?">Shipping time?</button>
-        <button class="chip" type="button" data-prompt="Can I return a used sleeping bag?">Used sleeping bag return?</button>
-        <button class="chip" type="button" data-prompt="Do you ship to Pakistan?">Ship to Pakistan? (Guardrail)</button>
-        <button class="chip" type="button" data-prompt="My tent arrived torn, what do I do?">Torn tent (Damage claim)</button>
-        <button class="chip" type="button" data-prompt="What is the exact packed weight of the SummitPro 4-Season Tent?">Hallucination trap (Unknown spec)</button>
+      <div class="scenario-bar">
+        <span class="scenario-label">Loom Scenarios</span>
+        <div class="scenario-chips">
+          <button class="chip" type="button" data-prompt="How long does shipping take?">
+            <span class="cat-dot cat-green"></span>Shipping Time (RAG)
+          </button>
+          <button class="chip" type="button" data-prompt="Can I return a used sleeping bag?">
+            <span class="cat-dot cat-green"></span>Policy Precision
+          </button>
+          <button class="chip" type="button" data-prompt="Do you ship to Pakistan?">
+            <span class="cat-dot cat-amber"></span>Out-of-Scope Guardrail
+          </button>
+          <button class="chip" type="button" data-prompt="My tent arrived torn, what do I do?">
+            <span class="cat-dot cat-red"></span>Damage Claim + Handoff
+          </button>
+          <button class="chip" type="button" data-prompt="What is the exact packed weight of the SummitPro 4-Season Tent?">
+            <span class="cat-dot cat-amber"></span>Hallucination Trap
+          </button>
+        </div>
       </div>
 
       <div class="chat-thread" id="chatThread">
-        <div class="msg msg-agent">
+        <div class="msg msg-agent msg-welcome">
           <div class="msg-meta">
-            <span class="badge badge-info">SummitGear AI Triage</span>
-            <span>Ready</span>
+            <div class="msg-meta-left">
+              <span class="badge badge-info">SummitGear AI Triage</span>
+              <span class="badge badge-muted">Ready</span>
+            </div>
           </div>
-          <div class="msg-body">Hi! I'm SummitGear's first-line support agent. Ask me anything about shipping, returns, warranties, or order tracking — or test an edge case to see the human handoff guardrail in action.</div>
+          <div class="msg-body">Hi! I'm SummitGear's first-line support agent. Ask about shipping, returns, warranties, or order tracking — or run a Loom scenario above to test strict source citations and automated human escalation.</div>
         </div>
       </div>
 
       <form class="chat-form" id="chatForm">
-        <input
-          type="email"
-          id="customerEmail"
-          class="input email-input"
-          placeholder="Customer email (optional)"
-          value="alex.hiker@example.com"
-          aria-label="Customer email"
-        />
         <div class="input-row">
           <input
             type="text"
             id="chatInput"
             class="input message-input"
-            placeholder="Ask a customer support question..."
+            placeholder="Type a customer support message (e.g. 'How long does shipping take?')..."
             autocomplete="off"
             required
           />
@@ -91,94 +109,168 @@
       </form>
     </section>
 
-    <!-- Right Column: Live Reliability Dashboard -->
-    <section class="panel dashboard-panel" aria-label="Reliability Receipt Dashboard">
-      <div class="panel-header">
-        <div>
-          <h2>Reliability Receipt Log</h2>
-          <p class="panel-sub">Real-time audit trail of auto-resolved queries vs. human escalations.</p>
+    <!-- Right Pane: 3-Tab AI Ops Observability Console -->
+    <section class="panel ops-panel" aria-label="AI Operations Observability Console">
+      <div class="ops-tabs" role="tablist" aria-label="Observability Sections">
+        <button class="ops-tab active" type="button" role="tab" aria-selected="true" data-tab="log">
+          Reliability Log
+        </button>
+        <button class="ops-tab" type="button" role="tab" aria-selected="false" data-tab="queue">
+          Human Queue
+          <span class="tab-counter hidden" id="queueCounter">0</span>
+        </button>
+        <button class="ops-tab" type="button" role="tab" aria-selected="false" data-tab="kb">
+          Knowledge Base
+        </button>
+      </div>
+
+      <!-- Tab 1: Reliability Log -->
+      <div class="tab-pane active" id="tabLog" role="tabpanel">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Total Handled</span>
+            <strong class="kpi-value" id="kpiTotal">0</strong>
+            <span class="kpi-foot" id="kpiStorage">Storage: --</span>
+          </div>
+          <div class="kpi-card kpi-emerald">
+            <span class="kpi-label">Auto-Resolved</span>
+            <strong class="kpi-value" id="kpiAnswered">0</strong>
+            <span class="kpi-foot" id="kpiDeflection">0% deflection</span>
+          </div>
+          <div class="kpi-card kpi-amber">
+            <span class="kpi-label">Human Escalations</span>
+            <strong class="kpi-value" id="kpiEscalated">0</strong>
+            <span class="kpi-foot" id="kpiDiscord">0 open • 0 Discord</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Est. Time Saved / Speed</span>
+            <strong class="kpi-value" id="kpiSaved">0 min</strong>
+            <span class="kpi-foot" id="kpiLatency">0 ms avg • 0% conf</span>
+          </div>
         </div>
-        <div class="panel-actions">
-          <button class="btn btn-ghost btn-sm" id="btnRefreshLogs" type="button">Refresh</button>
-          <button class="btn btn-danger-ghost btn-sm" id="btnClearLogs" type="button">Clear Log</button>
+
+        <div class="deflection-bar-wrap">
+          <div class="deflection-labels">
+            <span id="deflectionTextLeft">Auto-Resolved: 0%</span>
+            <span id="deflectionTextRight">Escalated: 0%</span>
+          </div>
+          <div class="deflection-track" aria-hidden="true">
+            <div class="deflection-fill-ok" id="deflectionFillOk" style="width: 0%"></div>
+            <div class="deflection-fill-esc" id="deflectionFillEsc" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="filter-pills" role="group" aria-label="Filter logs">
+            <button class="filter-pill active" type="button" data-filter="all">All</button>
+            <button class="filter-pill" type="button" data-filter="answered">Auto-Resolved</button>
+            <button class="filter-pill" type="button" data-filter="escalated">Escalated</button>
+          </div>
+          <div class="toolbar-right">
+            <input
+              type="search"
+              id="logSearch"
+              class="input search-input"
+              placeholder="Search question, ticket, source..."
+              aria-label="Search audit logs"
+            />
+            <button class="btn btn-ghost btn-sm" id="btnRefreshLogs" type="button">Refresh</button>
+            <button class="btn btn-danger-ghost btn-sm" id="btnClearLogs" type="button">Clear</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Status</th>
+                <th>Question</th>
+                <th>Sources</th>
+                <th>Conf.</th>
+                <th>Ticket</th>
+              </tr>
+            </thead>
+            <tbody id="logsTbody">
+              <tr>
+                <td colspan="6" class="empty-cell">No interactions logged yet. Run a scenario on the left!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="detail-drawer hidden" id="detailDrawer">
+          <div class="detail-header">
+            <strong id="detailTitle">Interaction Receipt</strong>
+            <button class="btn btn-ghost btn-sm" id="btnCloseDetail" type="button">Close</button>
+          </div>
+          <div class="detail-grid" id="detailContent"></div>
         </div>
       </div>
 
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <span class="kpi-label">Total Handled</span>
-          <strong class="kpi-value" id="kpiTotal">0</strong>
-          <span class="kpi-foot" id="kpiStorage">Storage: --</span>
+      <!-- Tab 2: Human Escalation Queue -->
+      <div class="tab-pane" id="tabQueue" role="tabpanel">
+        <div class="subpane-header">
+          <div>
+            <h3>Human Handoff Queue</h3>
+            <p class="panel-sub">Tickets flagged by guardrails or policy rules — review, add resolution notes, and close.</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btnRefreshQueue" type="button">Refresh</button>
         </div>
-        <div class="kpi-card kpi-emerald">
-          <span class="kpi-label">Auto-Resolved</span>
-          <strong class="kpi-value" id="kpiAnswered">0</strong>
-          <span class="kpi-foot" id="kpiDeflection">0% deflection</span>
-        </div>
-        <div class="kpi-card kpi-amber">
-          <span class="kpi-label">Escalated to Human</span>
-          <strong class="kpi-value" id="kpiEscalated">0</strong>
-          <span class="kpi-foot" id="kpiDiscord">0 Discord alerts</span>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Avg Confidence / Speed</span>
-          <strong class="kpi-value" id="kpiConfidence">0%</strong>
-          <span class="kpi-foot" id="kpiLatency">0 ms avg</span>
+        <div class="queue-list" id="queueList">
+          <div class="empty-state">No escalated tickets yet. Test "Do you ship to Pakistan?" or "My tent arrived torn" to create one.</div>
         </div>
       </div>
 
-      <div class="filter-bar">
-        <div class="filter-pills" role="group" aria-label="Filter logs">
-          <button class="filter-pill active" type="button" data-filter="all">All</button>
-          <button class="filter-pill" type="button" data-filter="answered">Answered</button>
-          <button class="filter-pill" type="button" data-filter="escalated">Escalated</button>
+      <!-- Tab 3: Live Knowledge Base & Qdrant Vector Inspector -->
+      <div class="tab-pane" id="tabKb" role="tabpanel">
+        <div class="subpane-header">
+          <div>
+            <h3>Live Policy Editor &amp; Vector Store</h3>
+            <p class="panel-sub">Edit markdown policies and click <strong>Save &amp; Re-Index Qdrant</strong> to update the AI immediately.</p>
+          </div>
+          <div class="kb-header-actions">
+            <button class="btn btn-ghost btn-sm" id="btnNewDocToggle" type="button">+ New Doc</button>
+            <button class="btn btn-primary btn-sm" id="btnSaveReindex" type="button">Save &amp; Re-Index Qdrant</button>
+          </div>
         </div>
-        <span class="filter-hint">Click any row to inspect receipt details</span>
-      </div>
 
-      <div class="table-wrap">
-        <table class="audit-table">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Status</th>
-              <th>Question</th>
-              <th>Sources</th>
-              <th>Conf.</th>
-              <th>Ticket</th>
-            </tr>
-          </thead>
-          <tbody id="logsTbody">
-            <tr>
-              <td colspan="6" class="empty-cell">No interactions logged yet. Send a test prompt on the left!</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+        <form class="new-doc-bar hidden" id="newDocForm">
+          <input
+            type="text"
+            id="newDocFilename"
+            class="input input-sm"
+            placeholder="e.g. warranty_policy.md"
+            pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{0,48}\.md"
+            required
+          />
+          <button class="btn btn-primary btn-sm" type="submit">Create</button>
+          <button class="btn btn-ghost btn-sm" id="btnCancelNewDoc" type="button">Cancel</button>
+        </form>
 
-      <div class="detail-drawer hidden" id="detailDrawer">
-        <div class="detail-header">
-          <strong id="detailTitle">Interaction Receipt</strong>
-          <button class="btn btn-ghost btn-sm" id="btnCloseDetail" type="button">Close</button>
+        <div class="doc-tabs" id="docTabs"></div>
+
+        <div class="kb-editor-wrap">
+          <textarea
+            id="kbEditor"
+            class="kb-textarea"
+            spellcheck="false"
+            placeholder="Select a policy document to edit..."
+          ></textarea>
         </div>
-        <div class="detail-grid" id="detailContent"></div>
+
+        <details class="qdrant-chunks-drawer" id="qdrantChunksDrawer" open>
+          <summary>
+            <span>Live Qdrant Indexed Chunks (<span id="chunkCountLabel">0</span>)</span>
+            <button class="btn btn-ghost btn-xs" id="btnRefreshChunks" type="button">Reload</button>
+          </summary>
+          <div class="qdrant-chunks-list" id="qdrantChunksList">
+            <div class="empty-state">Loading indexed vectors from Qdrant...</div>
+          </div>
+        </details>
       </div>
     </section>
   </main>
-
-  <!-- Knowledge Base Docs Modal -->
-  <div class="modal-backdrop hidden" id="docsModal" role="dialog" aria-modal="true" aria-labelledby="docsModalTitle">
-    <div class="modal">
-      <div class="modal-header">
-        <div>
-          <h3 id="docsModalTitle">SummitGear Knowledge Base (Source of Truth)</h3>
-          <p class="panel-sub">Markdown files indexed into Qdrant collection <code>summitgear_kb</code>.</p>
-        </div>
-        <button class="btn btn-ghost btn-sm" id="btnCloseDocs" type="button">Close</button>
-      </div>
-      <div class="modal-body" id="docsBody">Loading docs...</div>
-    </div>
-  </div>
 
   <script src="/app.js"></script>
 </body>

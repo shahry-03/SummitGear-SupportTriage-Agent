@@ -91,7 +91,7 @@ services:
       - QDRANT_URL=http://qdrant:6333
       - KNOWLEDGE_DIR=/files/knowledge
     volumes:
-      - ./knowledge:/files/knowledge:ro
+      - ./knowledge:/files/knowledge:rw
     depends_on:
       postgres:
         condition: service_healthy

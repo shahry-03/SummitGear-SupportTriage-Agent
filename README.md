@@ -1,86 +1,86 @@
-# SummitGear SupportTriage Agent (`support-triage-agent/`)
+# SummitGear SupportTriage AI
 
-A production-style **RAG + Human Handoff Support Triage System** built with **Docker**, **n8n**, **Qdrant Vector DB**, **Google Gemini (Free Tier)**, **Discord Webhooks**, and **PostgreSQL** — complete with a live Web Chat + Reliability Receipt Dashboard UI.
+![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=flat-square&logo=docker&logoColor=white)
+![n8n](https://img.shields.io/badge/n8n-Workflow%20Engine-EA4B71?style=flat-square&logo=n8n&logoColor=white)
+![Qdrant](https://img.shields.io/badge/Qdrant-Vector%20DB-DC244C?style=flat-square)
+![Gemini](https://img.shields.io/badge/Gemini-2.5%20Flash%20%2B%20Embeddings-4285F4?style=flat-square&logo=google&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20Audit%20Log-336791?style=flat-square&logo=postgresql&logoColor=white)
 
-## Why This Stands Out in Client Demos (Loom)
-
-1. **Grounded RAG Answers** — Answers are generated strictly from SummitGear's markdown knowledge base (`faq.md`, `returns_policy.md`, `shipping_policy.md`) indexed into **Qdrant**.
-2. **Zero-Hallucination Guardrail** — If confidence drops below `70%`, no matching KB vectors are found, or a query falls out of scope, the agent refuses to guess and triggers escalation.
-3. **Source Citation + RAG Evidence** — Every grounded reply cites the exact source filename(s) and exposes retrieved Qdrant cosine similarity snippets.
-4. **Automated Human Handoff** — Generates a unique ticket (`#SG-XXXX-XXXX`), dispatches a rich **Discord Webhook** alert embed to support staff, and acknowledges the 2-hour SLA to the customer.
-5. **Reliability Receipt Audit Log** — Every interaction is persisted in **PostgreSQL** (with automatic local `node:sqlite` fallback outside Docker), visible in real time in the dashboard with **one-click CSV export**.
+A production-engineered **RAG + Human Handoff Support Triage System** built with **Docker**, **n8n**, **Qdrant Vector DB**, **Google Gemini (Free Tier)**, **Discord Webhooks**, and **PostgreSQL 16**, featuring an executive **Alpine Command Center** UI for live support simulation, escalation management, and zero-downtime policy re-indexing.
 
 ---
 
-## Architecture
+## Business Impact & Client ROI
 
+| Capability | What It Solves | Measurable Outcome |
+| :--- | :--- | :--- |
+| **Grounded RAG Auto-Resolution** | Answers repetitive shipping, return, warranty, and tracking questions strictly from company docs | ~5 minutes saved per auto-resolved ticket |
+| **Zero-Hallucination Guardrail** | Refuses to guess when confidence `< 70%`, retrieval returns 0 hits, or a request is out of scope | Eliminates fabricated pricing, specs, or policy promises |
+| **Verified Source Citations** | Links every answer directly to the exact policy filename (`faq.md`, `returns_policy.md`, `shipping_policy.md`) | Instant auditability for support leads |
+| **Automated Human Handoff** | Generates ticket `#SG-XXXX-XXXX`, dispatches a rich Discord embed alert, and queues the ticket | Sub-second triage with 2-hour human SLA acknowledgment |
+| **Live Policy Editor + Vector Sync** | Update or create `.md` policy docs right inside the UI and re-index Qdrant in one click | Non-technical staff can update AI knowledge safely |
+| **Reliability Receipt & CSV Export** | Persists every interaction, score, latency, and human resolution note in PostgreSQL | Client-ready weekly/monthly deflection reporting |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    UI["Web Command Center (:3000)\nChat Simulator • Human Queue • KB Editor"] -->|POST /api/chat| N8N_B["n8n Workflow B\nSupport Triage Agent"]
+    UI -->|PUT /api/knowledge + POST /api/ingest| N8N_A["n8n Workflow A\nKnowledge Ingestion"]
+    N8N_A -->|Line-Boundary Chunks + RETRIEVAL_DOCUMENT| GEM["Google Gemini API\ngemini-embedding-001\ngemini-2.5-flash"]
+    N8N_A -->|Upsert 3072-dim Cosine Vectors| QDRANT["Qdrant Vector DB (:6333)\nsummitgear_kb"]
+    N8N_B -->|RETRIEVAL_QUERY + Top-4 Search| QDRANT
+    N8N_B -->|Strict JSON Schema + Grounding Prompt| GEM
+    N8N_B -->|Confidence >= 0.70 & In-Scope| LOG_OK["POST /api/logs\nAuto-Resolved"]
+    N8N_B -->|Guardrail Triggered| DISC["Discord Webhook\nEscalation Embed"]
+    N8N_B -->|Guardrail Triggered| LOG_ESC["POST /api/logs\nOpen Escalation"]
+    LOG_OK --> PG["PostgreSQL 16 (:5433)\naudit_logs"]
+    LOG_ESC --> PG
 ```
-+----------------------+       POST /api/chat       +------------------------------------+
-|  Web Console (:3000) | -------------------------> |  n8n Workflow B: Support Triage    |
-|  Chat UI + Dashboard | <------------------------- |  1. Embed query (gemini-embedding-001)|
-+----------+-----------+     JSON + Ticket + Cites  |  2. Vector search (Qdrant Top-4)   |
-           |                                        |  3. Gemini 2.5 Flash (JSON schema) |
-           | GET/POST/DELETE /api/logs              |  4. Guardrail Gate (conf < 0.70)   |
-           v                                        +---------+----------------+---------+
-+----------------------+                                      |                |
-|  PostgreSQL (:5433)  | <----------- Audit Receipt ----------+                |
-|  (audit_logs table)  |                                                       v
-+----------------------+                                            +-------------------+
-                                                                    |  Discord Webhook  |
-                                                                    |  Escalation Alert |
-                                                                    +-------------------+
-```
+
+---
+
+## Security & Engineering Highlights
+
+- **Strict Structured Output (`responseSchema`)**: Gemini 2.5 Flash returns schema-enforced JSON (`answer`, `sources`, `confidence`, `needs_human`, `handoff_reason`) at `temperature: 0.1`.
+- **Anti-Hallucination Citation Filter**: Workflow B filters LLM-returned `sources` against the actual filenames retrieved from Qdrant so the model can never invent a document name.
+- **Conversational Greeting Fast-Path**: Simple greetings (`"hi"`, `"hello"`, `"thanks"`) are answered politely without triggering false human escalations, while all factual/policy questions stay strictly gated.
+- **Clean Line-Boundary Chunking**: Workflow A preserves markdown `# Heading` context on every chunk and never slices mid-word.
+- **Idempotent Re-Indexing & Safe File Editing**: `PUT /api/knowledge/:filename` strictly validates `.md` filenames (blocking path traversal), and Workflow A cleanly resets/rebuilds `summitgear_kb` on sync.
+- **Resilient Postgres + SQLite Fallback**: The web server retries PostgreSQL on boot (10 attempts), auto-migrates new columns without dropping data, and falls back to Node's built-in `node:sqlite` outside Docker.
 
 ---
 
 ## Quick Start
 
-### 1. Get Free API Keys (2 minutes)
-- **Gemini API Key (Free Tier)**: Create a key at [Google AI Studio](https://aistudio.google.com/apikey).
-- **Discord Webhook (Optional)**: In any Discord channel → *Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL*. (If left blank, escalation still generates tickets and audit receipts safely without failing.)
+### 1. Add Your Free API Keys
+1. Get a free **Gemini API Key** from [Google AI Studio](https://aistudio.google.com/apikey).
+2. *(Optional)* Create a **Discord Webhook** in any support channel (*Channel Settings → Integrations → Webhooks*).
 
-### 2. Configure Environment
 ```bash
 cd support-triage-agent
 cp .env.example .env
-# Edit .env and set GEMINI_API_KEY=... and optionally DISCORD_WEBHOOK_URL=...
+# Edit .env and set GEMINI_API_KEY=... and DISCORD_WEBHOOK_URL=...
 ```
 
-> **Note on Docker Compose:** If `docker compose` is not yet installed on Debian/Ubuntu, you can optionally install it via `sudo apt update && sudo apt install -y docker-compose-plugin`, **or** simply run `./scripts/start.sh` directly — it automatically falls back to native `docker` CLI commands if Compose isn't present.
-
-### 3. Launch Infrastructure
+### 2. Launch the Docker Stack
 ```bash
 ./scripts/start.sh
 ```
-Services started:
-- **Chat UI & Reliability Console**: `http://localhost:3000`
-- **n8n Workflow Engine**: `http://localhost:5678`
-- **Qdrant Vector DB Dashboard**: `http://localhost:6333/dashboard`
-- **PostgreSQL Audit DB**: `localhost:5433`
+*(Works with Docker Compose v2, `docker-compose` v1, or pure Docker CLI fallback.)*
 
-### 4. Import & Activate n8n Workflows
+### 3. Import & Activate Workflows
 ```bash
 ./scripts/import-workflows.sh
 ```
-*(First time you visit `http://localhost:5678`, complete n8n's quick local owner-account setup if prompted.)*
 
-### 5. Index Knowledge Base & Verify
-- Open `http://localhost:3000` and click **Sync KB** in the top bar (wait for the green toast + Qdrant vector count badge), **or** run the automated CLI suite:
+### 4. Index Knowledge Base & Test
+- Open **`http://localhost:3000`** and click **`Sync KB`** in the top bar, **or** run:
 ```bash
 ./scripts/test-agent.sh --ingest
 ```
-
----
-
-## 2-Minute Loom Demo Script
-
-1. **Show the Knowledge Base** — Click **KB Docs** in the top bar to show the 3 markdown files (`faq.md`, `returns_policy.md`, `shipping_policy.md`).
-2. **Show Vector Sync** — Click **Sync KB** and highlight the **Qdrant KB** status pill updating with indexed vector chunks (plus open `http://localhost:6333/dashboard` briefly).
-3. **Demo Grounded RAG + Citations** — Click prompt **1 ("Shipping time?")** and **2 ("Used sleeping bag return?")**. Expand **RAG Evidence** to show cosine similarity scores and cited filenames.
-4. **Demo Human Handoff + Guardrail** — Click **3 ("Ship to Pakistan?")**, **4 ("Torn tent")**, and **5 ("Hallucination trap")**. Show:
-   - Agent refuses to guess on missing product specs.
-   - Escalation badge + Ticket ID `#SG-...` + **Discord alert** popping up in Discord.
-5. **Show Reliability Receipt** — Point to the right-hand **KPI cards** (Auto-Resolved % vs Escalated), click a log row to inspect the full receipt drawer, and click **Export CSV** to prove client reporting readiness.
 
 ---
 
@@ -88,37 +88,30 @@ Services started:
 
 ```
 support-triage-agent/
-├── docker-compose.yml              # Qdrant + PostgreSQL + n8n + Web Console
-├── .env.example                    # Gemini, Discord, and Postgres configuration
+├── docker-compose.yml              # Qdrant + PostgreSQL 16 + n8n + Web Console
+├── .env.example                    # Gemini, Discord, and Postgres env template
 ├── db/
 │   └── init.sql                    # PostgreSQL audit_logs schema & indexes
+├── docs/
+│   └── LOOM_SCRIPT.md              # 2.5-minute Upwork Loom walkthrough script
 ├── knowledge/
 │   ├── faq.md                      # Store FAQ & support hours
-│   ├── returns_policy.md           # Returns, hygiene, & damage claims
+│   ├── returns_policy.md           # Returns, hygiene rules, & damage claims
 │   └── shipping_policy.md          # Supported regions & expedited shipping
 ├── workflows/
-│   ├── workflow_a_ingestion.json   # Workflow A: Read MD -> Chunk -> Gemini Embed -> Qdrant
+│   ├── workflow_a_ingestion.json   # Workflow A: Read MD -> Clean Chunk -> Gemini Embed -> Qdrant
 │   └── workflow_b_triage.json      # Workflow B: Webhook -> RAG -> Gemini JSON -> Guardrail -> Discord + Log
 ├── web/
 │   ├── Dockerfile
 │   ├── package.json
-│   ├── server.js                   # Static server, n8n proxy, healthcheck, PG/SQLite audit API & CSV export
+│   ├── server.js                   # Proxy, Healthcheck, PG/SQLite Audit API, Human Queue PATCH, KB Editor, Qdrant Inspector
 │   └── public/
-│       ├── index.html
+│       ├── index.html              # Alpine Command Center UI
 │       ├── styles.css
 │       └── app.js
 └── scripts/
-    ├── start.sh                    # Starts stack (Compose v2/v1 or pure-Docker fallback)
+    ├── start.sh                    # Starts full stack
     ├── stop.sh                     # Stops containers cleanly
-    ├── import-workflows.sh         # Imports & activates both n8n workflows via CLI
-    └── test-agent.sh               # Runs all 5 Loom demo prompts end-to-end
+    ├── import-workflows.sh         # Imports & activates n8n workflows idempotently
+    └── test-agent.sh               # Runs 5 Loom demo prompts via CLI
 ```
-
----
-
-## Troubleshooting
-
-- **n8n returns 404 on `/webhook/chat` or `/webhook/ingest`**: Run `./scripts/import-workflows.sh`, or open `http://localhost:5678` and toggle both workflows **Active**.
-- **Gemini returns 400 / 403**: Verify `GEMINI_API_KEY` in `.env` has no extra quotes or spaces, then run `./scripts/stop.sh && ./scripts/start.sh`.
-- **Qdrant KB pill says `empty`**: Click **Sync KB** in `http://localhost:3000` (or run `./scripts/test-agent.sh --ingest`).
-- **Docker permission denied**: Run `sudo usermod -aG docker "$USER"` and log out/in (or run `newgrp docker`).

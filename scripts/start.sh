@@ -124,7 +124,7 @@ else
     -e N8N_INGEST_WEBHOOK_URL=http://n8n:5678/webhook/ingest \
     -e QDRANT_URL=http://qdrant:6333 \
     -e KNOWLEDGE_DIR=/files/knowledge \
-    -v "$PROJECT_DIR/knowledge:/files/knowledge:ro" \
+    -v "$PROJECT_DIR/knowledge:/files/knowledge:rw" \
     summitgear-web >/dev/null
 fi
 

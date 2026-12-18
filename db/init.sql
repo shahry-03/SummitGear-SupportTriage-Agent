@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   handoff_reason TEXT DEFAULT '',
   discord_notified BOOLEAN NOT NULL DEFAULT FALSE,
   latency_ms INTEGER NOT NULL DEFAULT 0,
+  resolution_status VARCHAR(24) NOT NULL DEFAULT 'auto_resolved',
+  resolution_notes TEXT DEFAULT '',
+  resolved_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
